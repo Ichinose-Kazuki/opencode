@@ -210,15 +210,24 @@ export function createSessionRows(
           return
         }
         if (part.type !== "reasoning" || part.time?.completed === undefined) return
-        const row = draft.find(
-          (row) =>
-            row.type === "group" &&
-            row.kind === "reasoning" &&
-            groupRefs(row).some((item) => item.messageID === ref.messageID && item.partID === ref.partID),
-        )
-        if (row?.type === "group" && row.kind === "reasoning") row.completed = true
+        completeReasoning(draft, ref.messageID, ref.partID)
       }),
     )
+
+  // A reasoning group is complete once its step settles, so a lost
+  // session.reasoning.ended event alone cannot leave a spinner behind.
+  const completeReasoning = (draft: SessionRow[], messageID: string, partID?: string) => {
+    for (const row of draft) {
+      if (row.type !== "group" || row.kind !== "reasoning") continue
+      if (
+        !groupRefs(row).some((item) => item.messageID === messageID && (partID === undefined || item.partID === partID))
+      )
+        continue
+      row.completed = true
+    }
+  }
+
+  const completeStepReasoning = (messageID: string) => setRows(produce((draft) => completeReasoning(draft, messageID)))
 
   const appendFooter = (messageID: string) =>
     setRows(
@@ -311,12 +320,15 @@ export function createSessionRows(
       if (event.data.sessionID === sessionID()) removeFooter(event.data.assistantMessageID)
     }),
     data.on("session.step.ended", (event) => {
-      if (event.data.sessionID !== sessionID() || ["tool-calls", "unknown"].includes(event.data.finish)) return
+      if (event.data.sessionID !== sessionID()) return
+      completeStepReasoning(event.data.assistantMessageID)
+      if (["tool-calls", "unknown"].includes(event.data.finish)) return
       appendFooter(event.data.assistantMessageID)
       if (turnTokens()) rebuild()
     }),
     data.on("session.step.failed", (event) => {
       if (event.data.sessionID !== sessionID()) return
+      completeStepReasoning(event.data.assistantMessageID)
       appendFooter(event.data.assistantMessageID)
       if (turnTokens()) rebuild()
     }),
