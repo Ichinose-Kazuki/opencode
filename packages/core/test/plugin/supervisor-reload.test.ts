@@ -11,8 +11,6 @@ import { Npm } from "@opencode/util/npm"
 import { Bus } from "@opencode/core/bus"
 import { Command } from "@opencode/core/command"
 import { Database } from "@opencode/core/database/database"
-import { Watcher } from "@opencode/core/filesystem/watcher"
-import { ManagedPolicy } from "@opencode/core/managed-policy"
 import { Instance } from "@opencode/core/instance"
 import { LocationServiceMap } from "@opencode/core/location-services"
 import { Location } from "@opencode/core/location"
@@ -49,6 +47,8 @@ const npmLayer = Layer.succeed(
       }),
     check: () => Effect.succeed(false),
     update: (name) => Effect.succeed({ directory: npm.directory, name }),
+    follows: () => Effect.succeed(false),
+    reject: () => Effect.succeed(false),
     which: () => Effect.undefined,
   }),
 )
@@ -56,17 +56,13 @@ const npmLayer = Layer.succeed(
 const instances = Layer.effect(
   LocationServiceMap.Service,
   Effect.gen(function* () {
-    const watcher = yield* Watcher.Test
-    const managed = yield* ManagedPolicy.Service
     const map = yield* LayerMap.make((ref: Location.Ref) => Instance.layer(ref, { replacements: bindings }), {
       idleTimeToLive: Duration.infinity,
     })
     const bindings: LayerNode.Replacements = [
       Global.node.replace(tempGlobalLayer),
-      ManagedPolicy.node.replace(Layer.succeed(ManagedPolicy.Service, managed)),
       offlineModels,
       Npm.node.replace(npmLayer),
-      Watcher.node.replace(Layer.succeed(Watcher.Service, watcher)),
       LocationServiceMap.node.replace(Layer.succeed(LocationServiceMap.Service, map)),
       Instance.node.replace(
         Layer.succeed(Instance.Service, {
@@ -76,13 +72,14 @@ const instances = Layer.effect(
     ]
     return map
   }),
-).pipe(Layer.provide(Watcher.testLayer), Layer.provide(ManagedPolicy.layer))
+)
 
 const it = testEffect(
-  AppNodeBuilder.build(
-    LayerNode.group([ManagedPolicy.node, Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node]),
-    [Global.node.replace(tempGlobalLayer), offlineModels, LocationServiceMap.node.replace(instances)],
-  ),
+  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node]), [
+    Global.node.replace(tempGlobalLayer),
+    offlineModels,
+    LocationServiceMap.node.replace(instances),
+  ]),
 )
 
 const greeter = (command: string) => `export default {
@@ -202,56 +199,62 @@ describe("PluginSupervisor reload", () => {
   )
 })
 
-it.live("applies organization integration changes to running external plugins", () =>
+it.live("applies organization policy changes to running external plugins", () =>
   Effect.gen(function* () {
     const directory = yield* tmpdirScoped()
     const root = path.join(directory.path, "external/policy-fixture")
     const entered = path.join(directory.path, "entered")
     const configuration = path.join(directory.path, ".opencode/opencode.json")
+    // Config files are not watched in this fork, so each policy change goes through the same
+    // location reload the /reload endpoint performs. Every phase runs in a fresh location
+    // context, as a client reconnecting after the reload would.
+    const write = (policies: unknown[]) =>
+      Effect.promise(() =>
+        Bun.write(configuration, JSON.stringify({ plugins: [root], policies })),
+      )
+    const locations = yield* LocationServiceMap.Service
+    const ref = Location.Ref.make({ directory: AbsolutePath.make(directory.path) })
+    const phase = Effect.fn(function* (expectLoaded: boolean) {
+      const plugins = yield* Plugin.Service
+      const commands = yield* Command.Service
+      yield* plugins.awaitActivation
+      const loaded = () =>
+        commands
+          .get("policy-greet")
+          .pipe(Effect.map((command) => command !== undefined), Effect.orElseSucceed(() => false))
+      yield* loaded().pipe(
+        Effect.filterOrFail((value) => value === expectLoaded, () => new Error("pending")),
+        Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
+        Effect.orDie,
+      )
+      if (!expectLoaded) {
+        // Absence is also the pre-activation state, so give a blocked load time to prove itself.
+        yield* Effect.sleep("1 second")
+        expect(yield* loaded()).toBe(false)
+        return
+      }
+      expect(yield* Effect.promise(() => Bun.file(entered).exists())).toBe(true)
+    })
+    const scope = (expectLoaded: boolean) =>
+      Effect.gen(function* () {
+        yield* phase(expectLoaded)
+      }).pipe(Effect.scoped, Effect.provide(locations.get(ref)))
     yield* Effect.promise(async () => {
       await Bun.write(
         path.join(root, "index.ts"),
         `await Bun.write(${JSON.stringify(entered)}, "loaded"); ${greeter("policy-greet")}`,
       )
-      await Bun.write(
-        configuration,
-        JSON.stringify({
-          plugins: [root],
-          experimental: { policies: [{ action: "integration.use", resource: "plugin:*", effect: "deny" }] },
-        }),
-      )
     })
-    const locations = yield* LocationServiceMap.Service
-    yield* Effect.gen(function* () {
-      const plugins = yield* Plugin.Service
-      const commands = yield* Command.Service
-      const managed = yield* ManagedPolicy.Service
-      const bus = yield* Bus.Service
-      yield* plugins.awaitActivation
-      expect(yield* commands.get("policy-greet")).toBeUndefined()
-      expect(yield* Effect.promise(() => Bun.file(entered).exists())).toBe(false)
-      yield* Effect.promise(() => Bun.write(configuration, JSON.stringify({ plugins: [root] })))
-      yield* bus.publish(Event.Updated, {})
-      yield* commands.get("policy-greet").pipe(
-        Effect.flatMap((command) => (command ? Effect.void : Effect.fail("pending"))),
-        Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
-      )
-      expect(yield* Effect.promise(() => Bun.file(entered).exists())).toBe(true)
-      yield* managed.set({ statements: [{ action: "integration.use", resource: `plugin:${root}`, effect: "deny" }] })
-      yield* commands.get("policy-greet").pipe(
-        Effect.flatMap((command) => (command ? Effect.fail("pending") : Effect.void)),
-        Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
-      )
-      yield* plugins.awaitActivation
-      expect((yield* plugins.list()).some((plugin) => plugin.id === "greeter")).toBe(false)
-      yield* managed.set({ statements: [] })
-      yield* commands.get("policy-greet").pipe(
-        Effect.flatMap((command) => (command ? Effect.void : Effect.fail("pending"))),
-        Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
-      )
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(directory.path) }))),
-    )
+    yield* write([{ action: "plugin.use", resource: "*", effect: "deny" }])
+    yield* scope(false)
+    yield* write([])
+    yield* LocationServiceMap.reload()
+    yield* scope(true)
+    yield* write([{ action: "plugin.use", resource: root, effect: "deny" }])
+    yield* LocationServiceMap.reload()
+    yield* scope(false)
+    yield* write([])
+    yield* LocationServiceMap.reload()
+    yield* scope(true)
   }),
 )

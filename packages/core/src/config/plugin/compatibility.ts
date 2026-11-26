@@ -16,10 +16,12 @@ export const Plugin = define({
     const fs = yield* FSUtil.Service
     const lock = Semaphore.makeUnsafe(1)
     const skills: Skill.Info[] = []
+    const compatibility = () =>
+      config.compatibility ? config.compatibility() : Effect.succeed({ claude: [], agents: [] })
 
     const refresh = Effect.fn("ConfigCompatibilityPlugin.refresh")(
       function* () {
-        const roots = config.compatibility ? yield* config.compatibility() : { claude: [], agents: [] }
+        const roots = yield* compatibility()
         const directories = [...roots.claude, ...roots.agents].map((root) => path.join(root, "skills"))
         const loaded = new Map<Skill.ID, Skill.Info>()
         for (const directory of directories) {

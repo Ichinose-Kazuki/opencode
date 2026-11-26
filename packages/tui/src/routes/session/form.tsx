@@ -15,10 +15,11 @@ import type { FormAnswer, FormField, FormValue } from "@opencode/client"
 import { useData, type FormWithLocation } from "../../context/data"
 import { useClipboard } from "../../context/clipboard"
 import { SplitBorder } from "../../ui/border"
+import { useDialog } from "../../ui/dialog"
 import { useToast } from "../../ui/toast"
 import { Keymap } from "../../context/keymap"
 import { useInteractivity } from "../../context/interactivity"
-import { useConfig } from "../../config"
+import { useCursorStyle } from "../../config"
 import { errorMessage } from "../../util/error"
 import {
   formCustom,
@@ -61,11 +62,12 @@ export function FormPrompt(props: { form: FormWithLocation }) {
   const theme = useTheme()
   const renderer = useRenderer()
   const dimensions = useTerminalDimensions()
+  const dialog = useDialog()
   const keymap = Keymap.use()
   const enabled = useInteractivity()
-  const [collapsed, setCollapsed] = createSignal(false)
-  const active = () => enabled() && !collapsed() && keymap.mode.current() === FORM_MODE
-  const config = useConfig().data
+const [collapsed, setCollapsed] = createSignal(false)
+  const active = () => enabled() && !collapsed() && dialog.stack.length === 0 && keymap.mode.current() === FORM_MODE
+  const cursorStyle = useCursorStyle()
   const clipboard = useClipboard()
   const toast = useToast()
   const shortcuts = Keymap.useShortcuts()
@@ -550,11 +552,11 @@ export function FormPrompt(props: { form: FormWithLocation }) {
     )
   }
 
-  // A collapsed panel hands the keyboard back to the normal session keys, so the
+// A collapsed panel hands the keyboard back to the normal session keys, so the
   // form mode is held only while it is expanded.
   createEffect(() => {
     if (collapsed()) return
-    onCleanup(keymap.mode.push(FORM_MODE))
+    onCleanup(keymap.mode.push(FORM_MODE, () => dialog.stack.length === 0))
   })
 
   Keymap.createLayer(() => ({
@@ -962,7 +964,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
               <Show when={textual() ? answerField()!.key : undefined} keyed>
                 <box paddingLeft={1}>
                   <textarea
-                    cursorStyle={config.cursor}
+                    cursorStyle={cursorStyle()}
                     ref={(val: TextareaRenderable) => {
                       textarea = val
                       val.traits = { status: "ANSWER" }
@@ -1102,7 +1104,7 @@ export function FormPrompt(props: { form: FormWithLocation }) {
                           >
                             <textarea
                               flexGrow={1}
-                              cursorStyle={config.cursor}
+                              cursorStyle={cursorStyle()}
                               ref={(val: TextareaRenderable) => {
                                 textarea = val
                                 val.traits = { status: "ANSWER" }

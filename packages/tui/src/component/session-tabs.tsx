@@ -5,6 +5,7 @@ import {
   ScrollBoxRenderable,
   TextAttributes,
   type MouseEvent,
+  type TimerHandle,
 } from "@opentui/core"
 import {
   For,
@@ -19,7 +20,7 @@ import {
   onCleanup,
   untrack,
 } from "solid-js"
-import { Portal, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import { onAnimationTick, Portal, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { useConfig } from "../config"
 import { useSessionTabs } from "../context/session-tabs"
 import { useData } from "../context/data"
@@ -297,29 +298,27 @@ function heldSessionTabLayout(hold: MouseCloseHold, tabs: readonly SessionTab[])
 export function createMarquee(animations: () => boolean) {
   const [offset, setOffset] = createSignal(0)
   const [active, setActive] = createSignal<string>()
+  const [scrolling, setScrolling] = createSignal(false)
   const leading = createAnimatable({ opacity: 0 }, { enabled: animations, transition: tween({ duration: 0.25 }) })
-  let delay: ReturnType<typeof setTimeout> | undefined
-  let interval: ReturnType<typeof setInterval> | undefined
+  const clock = useRenderer().clock
+  let delay: TimerHandle | undefined
   let cycleWidth = 0
 
   const clear = () => {
-    if (delay) clearTimeout(delay)
-    if (interval) clearInterval(interval)
+    if (delay !== undefined) clock.clearTimeout(delay)
     delay = undefined
-    interval = undefined
+    setScrolling(false)
   }
-  const scroll = () => {
-    interval = setInterval(
-      () =>
-        setOffset((value) => {
-          if (value + 1 < cycleWidth) return value + 1
-          clear()
-          leading.animate({ opacity: 0 })
-          return 0
-        }),
-      MARQUEE_INTERVAL,
-    )
-  }
+  // Not bound to a node's draw; reset() and unmount end the scroll.
+  onAnimationTick(
+    () => (scrolling() ? 1000 / MARQUEE_INTERVAL : undefined),
+    (_deltaTime, ticks) => {
+      if (offset() + ticks < cycleWidth) return setOffset(offset() + ticks)
+      clear()
+      leading.animate({ opacity: 0 })
+      setOffset(0)
+    },
+  )
   const enter = (sessionID: string, title: string, width: number) => {
     if (!marqueeOverflows(title, width)) {
       reset()
@@ -331,10 +330,10 @@ export function createMarquee(animations: () => boolean) {
     setActive(sessionID)
     setOffset(0)
     leading.jump({ opacity: 0 })
-    delay = setTimeout(() => {
+    delay = clock.setTimeout(() => {
       setOffset(1)
       leading.animate({ opacity: 1 })
-      scroll()
+      setScrolling(true)
     }, MARQUEE_DELAY)
   }
   const leave = (sessionID: string) => {
@@ -622,9 +621,7 @@ function VerticalSessionTabs(props: {
     return moveSessionTab(tabs.tabs(), pending.sessionID, pending.index)
   })
   const items = ordered
-  const highlightColor = createMemo(() =>
-    tint(background(), actionHovered(), actionHovered().a),
-  )
+  const highlightColor = createMemo(() => tint(background(), actionHovered(), actionHovered().a))
   const highlighted = (sessionID: string | undefined) =>
     sessionID !== undefined && (activeID() === sessionID || hovered() === sessionID || dragging() === sessionID)
   const addHighlighted = () => newTab() || addHovered()
@@ -865,7 +862,6 @@ function VerticalSessionTabs(props: {
                 () => previous()?.sessionID === activeID() && Boolean(previousStatus().attention),
                 animations,
               )
-              const indicatorWidth = 10
               let lastPreviousGlowHue: RGBA | undefined
               const previousGlowHue = () => {
                 const feedback = tabFeedbackColor(previousStatus(), theme)
@@ -876,9 +872,7 @@ function VerticalSessionTabs(props: {
               const separatorUpperColor = createMemo(() =>
                 tint(background(), previousGlowHue(), 0.1 * previousGlowLevel()),
               )
-              const separatorLowerColor = createMemo(() =>
-                tint(background(), glowHue(), 0.12 * glowLevel()),
-              )
+              const separatorLowerColor = createMemo(() => tint(background(), glowHue(), 0.12 * glowLevel()))
               const titleColor = (index: number, separator: boolean) => {
                 const level = titleGlow.value().level
                 const color =
@@ -943,9 +937,7 @@ function VerticalSessionTabs(props: {
                         edge="top"
                         width={width()}
                         color={pulseBackground()}
-                        background={
-                          highlighted(items()[index() - 1]?.sessionID) ? highlightColor() : background()
-                        }
+                        background={highlighted(items()[index() - 1]?.sessionID) ? highlightColor() : background()}
                       />
                       <SessionTabHalfRow
                         top={1}
@@ -1003,7 +995,6 @@ function VerticalSessionTabs(props: {
                       glow={glows()}
                       outerGlow={previousGlows()}
                       color={separatorLowerPulseColor()}
-                      width={indicatorWidth}
                       outerColor={separatorUpperPulseColor()}
                       flashColor={tint(background(), theme.text.base, 0.22)}
                       outerFlashColor={tint(background(), theme.text.base, 0.18)}
@@ -1030,7 +1021,6 @@ function VerticalSessionTabs(props: {
                         glow={glows()}
                         outerGlow={false}
                         color={tint(background(), theme.text.base, 0.04)}
-                        width={indicatorWidth}
                         outerColor={tint(background(), theme.text.base, 0.006)}
                         flashColor={tint(background(), theme.text.base, 0.18)}
                         flashTail={8}
@@ -1051,7 +1041,6 @@ function VerticalSessionTabs(props: {
                         complete={complete() && !status().attention}
                         glow={glows()}
                         color={pulseColor()}
-                        width={indicatorWidth}
                         glowColor={glowColor()}
                         flashColor={flashColor()}
                         flashTail={8}
@@ -1136,7 +1125,6 @@ function VerticalSessionTabs(props: {
                         complete={complete() && !status().attention}
                         glow={glows()}
                         color={detailPulseColor()}
-                        width={indicatorWidth}
                         glowColor={detailGlowColor()}
                         glowTail={10}
                         flashColor={detailFlashColor()}
