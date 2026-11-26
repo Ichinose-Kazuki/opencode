@@ -663,6 +663,13 @@ export function createData(config: CreateDataInput) {
         )
         refresh(() => result.location.vcs.sync())
         refresh(() => result.project.sync())
+        // The event stream is volatile by contract: events published during the
+        // gap are lost, so a loaded transcript built from possibly-lost events
+        // must re-read from the server instead of trusting the store.
+        Object.keys(store.session.message).forEach((sessionID) => {
+          result.session.message.invalidate(sessionID)
+          refresh(() => result.session.message.sync(sessionID))
+        })
         return
       }
       case "project.updated":
