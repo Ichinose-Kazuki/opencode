@@ -51,7 +51,7 @@
       "@hona/strobe": "0.44.1",
       "@types/cross-spawn": "6.0.6",
       "@octokit/rest": "22.0.0",
-      "@opentui/core": "0.9.9",
+      "@opentui/core": "https://github.com/Ichinose-Kazuki/opentui/releases/download/v0.9.9-jp1/opentui-core-0.9.9-jp1.tgz",
       "@opentui/keymap": "0.9.9",
       "@opentui/solid": "0.9.9",
       "@tanstack/solid-virtual": "3.13.37",
