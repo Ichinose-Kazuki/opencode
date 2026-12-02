@@ -1062,7 +1062,7 @@
     "@lydell/node-pty": "1.2.0-beta.12",
     "@npmcli/arborist": "9.4.0",
     "@octokit/rest": "22.0.0",
-    "@opentui/core": "https://github.com/Ichinose-Kazuki/opentui/releases/download/v0.9.9-jp1/opentui-core-0.9.9-jp1.tgz",
+    "@opentui/core": "https://github.com/Ichinose-Kazuki/opentui/releases/download/v0.9.9-jp2/opentui-core-0.9.9-jp2.tgz",
     "@opentui/keymap": "0.9.9",
     "@opentui/solid": "0.9.9",
     "@pierre/diffs": "1.6.1",
@@ -1965,7 +1965,7 @@
 
     "@opentelemetry/semantic-conventions": ["@opentelemetry/semantic-conventions@1.43.0", "", {}, "sha512-eSYWTm620tTk45EKSedaUL8MFYI8hW164hIXsgIHyxu3VobUB3fFCu5t0hQby6OoWRPsG1KkKUG2M5UadiLiVg=="],
 
-    "@opentui/core": ["@opentui/core@https://github.com/Ichinose-Kazuki/opentui/releases/download/v0.9.9-jp1/opentui-core-0.9.9-jp1.tgz", { "dependencies": { "bun-ffi-structs": "0.3.1", "diff": "9.0.0", "string-width": "7.2.0" }, "optionalDependencies": { "@opentui/core-darwin-arm64": "0.9.9", "@opentui/core-darwin-x64": "0.9.9", "@opentui/core-linux-arm64": "0.9.9", "@opentui/core-linux-arm64-musl": "0.9.9", "@opentui/core-linux-x64": "0.9.9", "@opentui/core-linux-x64-musl": "0.9.9", "@opentui/core-win32-arm64": "0.9.9", "@opentui/core-win32-x64": "0.9.9" }, "peerDependencies": { "web-tree-sitter": "0.25.10" } }, "sha512-dH7AgxgFpa1D14CnIw32FWVezEqdRVavVo0umhyNC/gxTtzDJIyJj94QwclaFe7PDQ2YD2whu5pQOryLDFJBPA=="],
+    "@opentui/core": ["@opentui/core@https://github.com/Ichinose-Kazuki/opentui/releases/download/v0.9.9-jp2/opentui-core-0.9.9-jp2.tgz", { "dependencies": { "bun-ffi-structs": "0.3.1", "diff": "9.0.0", "string-width": "7.2.0" }, "optionalDependencies": { "@opentui/core-darwin-arm64": "0.9.9", "@opentui/core-darwin-x64": "0.9.9", "@opentui/core-linux-arm64": "0.9.9", "@opentui/core-linux-arm64-musl": "0.9.9", "@opentui/core-linux-x64": "0.9.9", "@opentui/core-linux-x64-musl": "0.9.9", "@opentui/core-win32-arm64": "0.9.9", "@opentui/core-win32-x64": "0.9.9" }, "peerDependencies": { "web-tree-sitter": "0.25.10" } }, "sha512-vOGrQ/+556oYOVi3esaWUEUh4g267emAzsffZ0t7qhFE6e7ncSLwO3lHCbYf0L9oUVPyKIam4wsVYkmV1CJqHA=="],
 
     "@opentui/core-darwin-arm64": ["@opentui/core-darwin-arm64@0.9.9", "", { "os": "darwin", "cpu": "arm64" }, "sha512-KmDAKo9GnvJ8HNw8C9YSUdeA8jO1xjp7YxObPhhfdxfpWCwHOrM2W91pmgW14p52vOdvhCBMZvgX/1mHFAXYbQ=="],
 
